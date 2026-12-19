@@ -2,7 +2,12 @@
   <h1>JustJump</h1>
   <p><b>Parle, il clique. Écoute permanente avec bouton Muet.</b><br><b>Talk, it clicks. Always-on Live listening with a Mute toggle.</b></p>
   <p>
-    <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14+">
+    <a href="https://github.com/fabburst/JustJump/releases/latest/download/JustJump-macOS.dmg">
+      <img src="https://img.shields.io/badge/Download-JustJump%20for%20macOS%20(DMG)-black?style=for-the-badge&logo=apple" alt="Download JustJump for macOS (DMG)">
+    </a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20silicon-black?logo=apple" alt="macOS 14+ Apple silicon">
     <img src="https://img.shields.io/badge/Lang-FR%20%7C%20EN-2ea44f" alt="FR | EN">
     <img src="https://img.shields.io/badge/Live-Always--on-orange" alt="Always-on Live">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT">
@@ -22,15 +27,11 @@
   - **Connexions** : cerveau local, fournisseur & modèle, moteur Live (`Gemini Live` / `OpenAI Realtime`), connexion **ChatGPT Plan**, clés API dans le Trousseau macOS, micro et autorisations macOS.
   - **Général** : sélecteur de langue (**Français / English**), raccourci Muet/Actif, arrêt d'urgence `Esc Esc`, sécurité, mode d'exécution et lancement au démarrage.
 
-### Installation (macOS 14+ Apple silicon)
+### Télécharger et installer (macOS 14+ Apple silicon)
 
-Prérequis : Command Line Tools (`xcode-select --install`) et Python 3.11+ (ou `uv`).
-
-```bash
-git clone https://github.com/fabburst/JustJump && cd JustJump
-make app
-open app/build/Freefall.app
-```
+1. **[Télécharger JustJump-macOS.dmg](https://github.com/fabburst/JustJump/releases/latest/download/JustJump-macOS.dmg)** (application autonome avec le cerveau Python intégré — rien d'autre à installer).
+2. Glisse l'app dans **Applications** et ouvre-la une première fois.
+3. Comme l'app n'est pas signée avec un Developer ID Apple, va dans **Réglages Système > Confidentialité et sécurité** et clique sur **Ouvrir quand même**.
 
 ### Autorisations macOS
 
@@ -60,15 +61,11 @@ Dans **Réglages Système > Confidentialité et sécurité**, autorise l'applica
   - **Connections**: local brain, provider & model, Live engine (`Gemini Live` / `OpenAI Realtime`), **ChatGPT Plan** sign-in, API keys in macOS Keychain, microphone, and macOS permissions.
   - **General**: language toggle (**Français / English**), Mute/Unmute shortcut, `Esc Esc` emergency stop, safety, execution mode, and launch at login.
 
-### Install (macOS 14+ Apple silicon)
+### Download & install (macOS 14+ Apple silicon)
 
-Requirements: Command Line Tools (`xcode-select --install`) and Python 3.11+ (or `uv`).
-
-```bash
-git clone https://github.com/fabburst/JustJump && cd JustJump
-make app
-open app/build/Freefall.app
-```
+1. **[Download JustJump-macOS.dmg](https://github.com/fabburst/JustJump/releases/latest/download/JustJump-macOS.dmg)** (standalone app with the Python brain bundled inside — nothing else to install).
+2. Drag the app to **Applications** and open it once.
+3. Since the app is ad-hoc signed, go to **System Settings > Privacy & Security** and click **Open Anyway**.
 
 ### macOS permissions
 
@@ -84,6 +81,14 @@ In **System Settings > Privacy & Security**, grant access for:
 | **ChatGPT (OpenAI)** | Yes (`codex login`) | Optional (`OPENAI_API_KEY`) |
 | **Gemini / Live** | No | `GEMINI_API_KEY` |
 | **Claude (Anthropic)** | No (Anthropic terms) | `ANTHROPIC_API_KEY` |
+
+### Build from source
+
+```bash
+git clone https://github.com/fabburst/JustJump && cd JustJump
+make app
+open app/build/Freefall.app
+```
 
 ---
 
