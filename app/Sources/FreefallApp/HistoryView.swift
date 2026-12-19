@@ -27,7 +27,9 @@ struct HistoryView: View {
         for t in filtered {
             if cal.isDateInToday(t.started) { today.append(t) } else if cal.isDateInYesterday(t.started) { yesterday.append(t) } else { earlier.append(t) }
         }
-        return [("Today", today), ("Yesterday", yesterday), ("Earlier", earlier)].filter { !$0.1.isEmpty }
+        return [(L10n.tr("Aujourd'hui", "Today"), today),
+                (L10n.tr("Hier", "Yesterday"), yesterday),
+                (L10n.tr("Plus tôt", "Earlier"), earlier)].filter { !$0.1.isEmpty }
     }
 
     static func detailTask(from tasks: [TaskRecord], matching query: String, selection: String?) -> TaskRecord? {
@@ -44,13 +46,13 @@ struct HistoryView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
+            .searchable(text: $query, placement: .sidebar, prompt: L10n.tr("Rechercher une tâche", "Search tasks"))
             .navigationSplitViewColumnWidth(230)
         } detail: {
             if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
                 detail(t)
             } else {
-                Text(Self.searchTerm(query).isEmpty ? "No tasks yet" : "No tasks match your search").font(T.body).foregroundStyle(P.ink2)
+                Text(Self.searchTerm(query).isEmpty ? L10n.tr("Aucune tâche pour l'instant", "No tasks yet") : L10n.tr("Aucun résultat", "No results")).font(T.body).foregroundStyle(P.ink2)
             }
         }
         .tint(P.canopy)
@@ -96,11 +98,11 @@ struct HistoryView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    Button("Replay in Dry-run") {
+                    Button(L10n.tr("Rejouer en simulation", "Replay in Dry-run")) {
                         state.mode = .dryRun
-                        state.ask(t.title, replay: true)  // never remembered: the title may be model text
+                        state.ask(t.title, replay: true)
                     }.buttonStyle(SecondaryButton())
-                    Button("Copy log") {
+                    Button(L10n.tr("Copier le journal", "Copy log")) {
                         let log = t.steps.map { "\($0.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }.joined(separator: "\n")
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(log, forType: .string)
@@ -115,7 +117,7 @@ struct HistoryView: View {
 
     func meta(_ t: TaskRecord, waited: Double) -> String {
         let cal = Calendar.current
-        let day = cal.isDateInToday(t.started) ? "Today" : cal.isDateInYesterday(t.started) ? "Yesterday"
+        let day = cal.isDateInToday(t.started) ? L10n.tr("Aujourd'hui", "Today") : cal.isDateInYesterday(t.started) ? L10n.tr("Hier", "Yesterday")
             : t.started.formatted(.dateTime.day().month(.abbreviated))
         var s = "\(day) \(t.started.formatted(date: .omitted, time: .shortened)) · \(t.mode.capitalized) · \(t.steps.count) actions · \(String(format: "%.1f s", t.duration))"
         if waited > 0 { s += String(format: ", %.1f s of it waiting for you", waited / 1000) }

@@ -53,7 +53,7 @@ struct ModeSegments: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(disabled ? "Turn on Allow Drive mode in Settings first" : m.note)
+                .help(disabled ? L10n.tr("Active le mode Contrôle dans les réglages", "Enable Drive mode in Settings first") : m.note)
                 .accessibilityLabel(m.title)
                 .accessibilityAddTraits(mode == m ? .isSelected : [])
             }
@@ -67,9 +67,9 @@ struct ModeSegments: View {
 extension InputMode {
     var title: String {
         switch self {
-        case .dryRun: return "Dry-run"
-        case .background: return "Background"
-        case .drive: return "Drive"
+        case .dryRun: return L10n.tr("Simulation", "Dry-run")
+        case .background: return L10n.tr("Arrière-plan", "Background")
+        case .drive: return L10n.tr("Contrôle", "Drive")
         case .guide: return "Guide"
         }
     }

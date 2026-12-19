@@ -336,6 +336,8 @@ final class AppState: ObservableObject {
     @Published var draft = ""
     @Published var listening = false
     @Published var live = false
+    @Published var liveMuted: Bool { didSet { defaults.set(liveMuted, forKey: "liveMuted") } }
+    @Published var appLanguage: String { didSet { defaults.set(appLanguage, forKey: L10n.defaultsKey) } }
     @Published var liveDetail: String?
     /// The model that transcribes on this Mac (LocalSpeechModel id); "" = in the cloud.
     @Published var speechModel: String {
@@ -462,7 +464,7 @@ final class AppState: ObservableObject {
         } else {
             companion = CompanionSettings.load(from: d)
         }
-        mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
+        mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .drive
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
         if let saved = d.string(forKey: "provider") {
             provider = saved
@@ -491,7 +493,9 @@ final class AppState: ObservableObject {
             d.set(first.model, forKey: "model")
             d.set(true, forKey: "providerPickedForMe")
         }
-        driveConsent = d.bool(forKey: "driveConsent")
+        driveConsent = d.object(forKey: "driveConsent") as? Bool ?? true
+        liveMuted = d.bool(forKey: "liveMuted")
+        appLanguage = d.string(forKey: L10n.defaultsKey) ?? "fr"
         confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
         countdown = min(10, max(1, storedCountdown))
@@ -511,7 +515,7 @@ final class AppState: ObservableObject {
         autoStartBrain = d.object(forKey: "autoStartBrain") as? Bool ?? true
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
         voiceLocal = d.bool(forKey: "voiceLocal")
-        voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
+        voiceLanguage = d.string(forKey: "voiceLanguage") ?? "fr"
         // Answers are written on screen; speaking them is opt-in (off until turned on).
         voiceOn = d.object(forKey: "voiceOn") as? Bool ?? false
         voiceEngine = SpeechSettings.Engine(rawValue: d.string(forKey: "voiceEngine") ?? "") ?? .system  // cloud is opt-in
@@ -978,9 +982,13 @@ final class AppState: ObservableObject {
                 self.reconnectAttempt = 0
                 self.notify(.reconnected, state: .done)
             }
-            // A reconnect keeps Live on, unless the voice now stays on this Mac.
-            if self.live && !self.voiceKeptLocal && !self.voiceStaysLocal {
-                s.startLive(provider: LiveProviders.forApp(self.liveProvider))
+            // Always-on Live mode: start automatically on connect unless muted.
+            if !self.liveMuted && !self.voiceKeptLocal && !self.voiceStaysLocal {
+                if self.live {
+                    s.startLive(provider: LiveProviders.forApp(self.liveProvider))
+                } else if self.consent.covers(self.recipients(includeLive: true)) {
+                    self.setLive(true)
+                }
             } else if self.live {
                 self.endLive(notify: false)
             }
@@ -1296,11 +1304,26 @@ final class AppState: ObservableObject {
 
     // MARK: - Live
 
+    /// Toggle Mute / Always-on Live listening (button or global shortcut).
+    func toggleLiveMute() {
+        if live || !liveMuted {
+            liveMuted = true
+            setLive(false)
+        } else {
+            liveMuted = false
+            setLive(true)
+        }
+    }
+
     /// Live on: the mic streams continuously to the live model, which watches
     /// the screen and acts through the same safety gate and modes.
     func setLive(_ on: Bool) {
-        if on == live { return }
-        if !on { wantsLive = false; endLive(notify: true); return }
+        if on == live {
+            liveMuted = !on
+            return
+        }
+        if !on { liveMuted = true; wantsLive = false; endLive(notify: true); return }
+        liveMuted = false
         // Live streams the mic to its model: refused while the voice stays on
         // this Mac (the brain refuses it too), before asking for any consent.
         if voiceKeptLocal || voiceStaysLocal {

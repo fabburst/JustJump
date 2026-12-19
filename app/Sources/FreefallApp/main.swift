@@ -289,8 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let talk = state.companion.talk
         refreshIndicator()  // the tooltip names the chosen talk shortcut
         let h = Hotkey(id: 1, keyCode: UInt32(talk.keyCode), modifiers: talk.carbonModifiers,
-                       down: { [weak self] in self?.state.startListening() },
-                       up: { [weak self] in self?.state.stopListening() })
+                       down: { [weak self] in self?.state.toggleLiveMute() },
+                       up: {})
         if h.registered { hotkey = h } else { taken.append(talk.display) }
         if let stop = state.companion.stop {
             let s = Hotkey(id: 2, keyCode: UInt32(stop.keyCode), modifiers: stop.carbonModifiers,
@@ -315,7 +315,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.openShortcutNote = openProblem
         let held = systemHolds(talk)
         state.shortcutNote = !taken.isEmpty
-            ? "\(taken.joined(separator: " and ")) is already used by another app. Pick another shortcut."
+            ? L10n.tr("\(taken.joined(separator: " et ")) est déjà utilisé par une autre app. Choisis un autre raccourci.",
+                      "\(taken.joined(separator: " and ")) is already used by another app. Pick another shortcut.")
             : (held ? SystemShortcuts.note(talk) : nil)
     }
 
@@ -338,14 +339,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             item.length = NSStatusItem.variableLength
             b.imagePosition = .imageLeading
             b.title = " " + state.menuBarTitle
-            b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
-            b.setAccessibilityLabel("Freefall\(word). \(state.sendingText)")
+            b.toolTip = state.live
+                ? L10n.tr("JustJump : écoute en direct active. \(state.companion.talk.display) pour couper le micro.",
+                          "JustJump: live listening active. \(state.companion.talk.display) to mute.")
+                : L10n.tr("JustJump : micro en pause (Muet). \(state.companion.talk.display) pour réactiver.",
+                          "JustJump: microphone muted. \(state.companion.talk.display) to unmute.")
+            b.setAccessibilityLabel("JustJump\(word). \(state.live ? L10n.tr("Écoute en direct active", "Live listening active") : L10n.tr("Micro en pause", "Muted"))")
         } else {
             item.length = NSStatusItem.squareLength
             b.title = ""
             b.imagePosition = .imageOnly
-            b.toolTip = "Freefall: hold \(state.companion.talk.display) to talk. Not sending anything."
-            b.setAccessibilityLabel("Freefall\(word)")
+            b.toolTip = L10n.tr("JustJump : \(state.companion.talk.display) pour couper ou réactiver le micro. Déconnecté.",
+                                "JustJump: \(state.companion.talk.display) to mute/unmute. Disconnected.")
+            b.setAccessibilityLabel("JustJump\(word)")
         }
     }
 
@@ -365,29 +371,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    /// Right-click (or Control-click) on the menu-bar icon.
+    /// Clic droit (ou Control-clic) sur l'icône de la barre des menus.
     func statusMenu() -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
+        let muteTitle = state.live
+            ? L10n.tr("Couper le micro (Muet)", "Mute microphone")
+            : L10n.tr("Activer l'écoute Live", "Resume Live listening")
+        let muteItem = NSMenuItem(title: muteTitle, action: #selector(toggleMuteFromMenu), keyEquivalent: "")
+        muteItem.target = self
+        m.addItem(muteItem)
+        m.addItem(.separator())
         if let u = updates {
             let check = NSMenuItem(title: u.menuTitle, action: #selector(UpdateController.menuAction), keyEquivalent: "")
             check.target = u
             check.isEnabled = u.menuEnabled
             m.addItem(check)
             if let old = u.installer.rollbackVersion {
-                let back = NSMenuItem(title: "Go back to Freefall \(old)…", action: #selector(UpdateController.rollbackAction),
+                let back = NSMenuItem(title: L10n.tr("Revenir à JustJump \(old)…", "Go back to JustJump \(old)…"), action: #selector(UpdateController.rollbackAction),
                                       keyEquivalent: "")
                 back.target = u
                 m.addItem(back)
             }
             m.addItem(.separator())
         }
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        let settings = NSMenuItem(title: L10n.tr("Réglages…", "Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
-        m.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(withTitle: L10n.tr("Quitter JustJump", "Quit JustJump"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return m
     }
+
+    @objc func toggleMuteFromMenu() { state.toggleLiveMute() }
 
     @objc func openSettingsWindow() { show("settings") }
 
