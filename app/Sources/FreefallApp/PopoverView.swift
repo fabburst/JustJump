@@ -166,6 +166,9 @@ struct PopoverView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(isActive ? t("Écoute en direct active", "Live listening active") : t("Micro en pause (Muet)", "Microphone muted"))
                     .font(T.headline).foregroundStyle(P.ink)
+                if isActive, let detail = state.liveDetail, !detail.isEmpty {
+                    Text(detail).font(T.caption).foregroundStyle(P.canopy).lineLimit(1)
+                }
                 HStack(spacing: 5) {
                     Text(isActive ? t("Parle, j'exécute.", "Speak, it acts.") : t("Raccourci :", "Shortcut:"))
                         .font(T.caption).foregroundStyle(P.ink2)

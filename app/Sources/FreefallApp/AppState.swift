@@ -339,6 +339,17 @@ final class AppState: ObservableObject {
     @Published var liveMuted: Bool { didSet { defaults.set(liveMuted, forKey: "liveMuted") } }
     @Published var appLanguage: String { didSet { defaults.set(appLanguage, forKey: L10n.defaultsKey) } }
     @Published var liveDetail: String?
+    /// True when using local on-device VAD + Apple Speech instead of cloud Live API.
+    private var localLiveActive = false
+    private let alwaysOnVoice = AlwaysOnVoice()
+
+    /// Whether the selected cloud Live provider has an API key saved in Keychain.
+    var canUseCloudLive: Bool {
+        if liveProvider.lowercased().hasPrefix("openai") {
+            return keyIsSaved("OPENAI_API_KEY")
+        }
+        return keyIsSaved("GEMINI_API_KEY")
+    }
     /// The model that transcribes on this Mac (LocalSpeechModel id); "" = in the cloud.
     @Published var speechModel: String {
         didSet {
@@ -984,9 +995,11 @@ final class AppState: ObservableObject {
             }
             // Always-on Live mode: start automatically on connect unless muted.
             if !self.liveMuted && !self.voiceKeptLocal && !self.voiceStaysLocal {
-                if self.live {
+                if self.localLiveActive {
+                    // Already running local hands-free VAD + Apple Speech
+                } else if self.live && self.canUseCloudLive {
                     s.startLive(provider: LiveProviders.forApp(self.liveProvider))
-                } else if self.consent.covers(self.recipients(includeLive: true)) {
+                } else {
                     self.setLive(true)
                 }
             } else if self.live {
@@ -1218,6 +1231,11 @@ final class AppState: ObservableObject {
             self.audioWatchLock.unlock()
             guard current == gen else { return }
             if requiresLive && !self.live { return }
+            if self.localLiveActive {
+                self.alwaysOnVoice.feed(c)
+                self.noteAudio(gen, at: self.audioClock())
+                return
+            }
             self.audioSeq &+= 1
             self.session?.sendAudio(c, seq: self.audioSeq)
             self.noteAudio(gen, at: self.audioClock())
@@ -1315,8 +1333,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Live on: the mic streams continuously to the live model, which watches
-    /// the screen and acts through the same safety gate and modes.
+    /// Live on: uses cloud Live API (Gemini Live / OpenAI Realtime) when its API key is saved,
+    /// otherwise automatically switches to local always-on VAD + Apple on-device Speech
+    /// (zero API key, works with ChatGPT plan!).
     func setLive(_ on: Bool) {
         if on == live {
             liveMuted = !on
@@ -1324,42 +1343,81 @@ final class AppState: ObservableObject {
         }
         if !on { liveMuted = true; wantsLive = false; endLive(notify: true); return }
         liveMuted = false
-        // Live streams the mic to its model: refused while the voice stays on
-        // this Mac (the brain refuses it too), before asking for any consent.
-        if voiceKeptLocal || voiceStaysLocal {
-            wantsLive = false
-            notify(.liveRefused(model: LocalSpeechModel.named(speechModel), whisperServer: voiceLocal), state: .error)
+
+        // Cloud Live path (only when the required API key is actually saved).
+        let useCloud = canUseCloudLive && !voiceKeptLocal && !voiceStaysLocal && consent.covers(recipients(includeLive: true))
+        if useCloud {
+            localLiveActive = false
+            if listening { stopListening() }
+            mic.deviceID = chosenMicrophone
+            beginAudioCapture(requiresLive: true)
+            do { try mic.start() } catch {
+                endAudioCapture()
+                overlay.model.showError(L10n.tr("Microphone indisponible", "Microphone unavailable"))
+                return
+            }
+            live = true
+            liveDetail = L10n.tr("Connexion Live…", "Starting Live…")
+            if let session, status == .connected {
+                session.startLive(provider: LiveProviders.forApp(liveProvider))
+            } else if status != .connecting {
+                connect()
+            }
+            overlay.model.set(state: .listening)
             return
         }
-        // The Live model's company must be in what the user accepted; if it
-        // is new, ask first (accepting turns Live on). No audio or frame before.
-        guard consent.covers(recipients(includeLive: true)) else {
-            wantsLive = true
-            needsDisclosure = true
-            showDisclosure()
-            return
-        }
+
+        // Local always-on hands-free path (no API key required — works with ChatGPT plan!).
         if listening { stopListening() }
+        alwaysOnVoice.localeProvider = { [weak self] in
+            guard let self else { return Locale(identifier: "fr-FR") }
+            return SpeechFallback.locale(voiceLanguage: self.voiceLanguage.isEmpty ? (L10n.isEnglish ? "en-US" : "fr-FR") : self.voiceLanguage)
+        }
+        alwaysOnVoice.isExternalBusy = { [weak self] in
+            guard let self else { return false }
+            return self.current != nil
+        }
+        alwaysOnVoice.onStatus = { [weak self] msg in
+            self?.liveDetail = msg
+        }
+        alwaysOnVoice.onCommand = { [weak self] text in
+            guard let self, !self.liveMuted else { return }
+            self.ask(text)
+        }
+
+        localLiveActive = true
         mic.deviceID = chosenMicrophone
         beginAudioCapture(requiresLive: true)
         do { try mic.start() } catch {
+            localLiveActive = false
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError(L10n.tr("Microphone indisponible", "Microphone unavailable"))
             return
         }
         live = true
-        liveDetail = "Starting"
-        if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
+        liveDetail = L10n.tr("Activation écoute locale…", "Starting local listening…")
         overlay.model.set(state: .listening)
+        Task { [weak self] in
+            guard let self else { return }
+            let ok = await self.alwaysOnVoice.start()
+            if !ok {
+                DispatchQueue.main.async {
+                    self.liveDetail = L10n.tr("Autorise Reconnaissance vocale dans Réglages Système", "Allow Speech Recognition in System Settings")
+                }
+            }
+        }
     }
 
     func endLive(notify: Bool) {
         guard live else { return }
+        let wasLocal = localLiveActive
         live = false
+        localLiveActive = false
         liveDetail = nil
+        alwaysOnVoice.stop()
         mic.stop()
         endAudioCapture()
-        if notify { session?.stopLive() }
+        if notify && !wasLocal { session?.stopLive() }
         overlay.model.setMicLevel(0)
         overlay.model.set(state: .idle)
     }
